@@ -58,10 +58,11 @@ function beep(freq, dur, vol, type) {
     o.start(); o.stop(AC.currentTime + dur);
   } catch(e) {}
 }
-const sfxShoot = () => beep(900,  0.06, 0.07);
-const sfxHit   = () => beep(180,  0.15, 0.12, 'sawtooth');
-const sfxDie   = () => beep(100,  0.4,  0.18, 'sawtooth');
-const sfxClear = () => [523,659,784].forEach((f,i) => setTimeout(() => beep(f, 0.2, 0.15, 'sine'), i*120));
+const sfxShoot  = () => beep(900,  0.06, 0.07);
+const sfxHit    = () => beep(180,  0.15, 0.12, 'sawtooth');
+const sfxDie    = () => beep(100,  0.4,  0.18, 'sawtooth');
+const sfxClear  = () => [523,659,784].forEach((f,i) => setTimeout(() => beep(f, 0.2, 0.15, 'sine'), i*120));
+const sfxPowerup= () => [440,660,880].forEach((f,i) => setTimeout(() => beep(f, 0.1, 0.15, 'sine'), i*60));
 
 // Utility
 const rand   = (a, b) => a + Math.random() * (b - a);
@@ -77,10 +78,16 @@ function edgePos() {
   }
 }
 
+// Power-up definitions
+const POWERUP_DEFS = {
+  speed:  { color: '#00ff99', label: 'SPD', duration: 5.0 },
+  rapid:  { color: '#ff9900', label: 'RPD', duration: 5.0 },
+};
+
 // Game state
 let gs = 'menu'; // menu | playing | levelclear | gameover
 let score = 0, hiScore = 0, levelIdx = 0;
-let player, bullets, enemies, particles;
+let player, bullets, enemies, particles, powerups;
 let spawnTimer, spawnRate, enemiesLeft, spawned;
 let lvlCfg;
 let shakeT = 0, shakeM = 0;
@@ -92,7 +99,8 @@ const mouse = { x: W/2, y: H/2, down: false };
 // Player
 function makePlayer() {
   return { x:W/2, y:H/2, angle:0, hp:PLAYER_HP, maxHp:PLAYER_HP,
-           hitT:0, invT:0, size:16 };
+           hitT:0, invT:0, size:16,
+           speedT:0, rapidT:0 };
 }
 
 function drawPlayer(p) {
@@ -223,10 +231,40 @@ function burst(x, y, color, n) {
   }
 }
 
+// Power-up spawn
+function makePowerup(x, y) {
+  const types = Object.keys(POWERUP_DEFS);
+  const type  = types[Math.floor(Math.random() * types.length)];
+  return { x, y, type, size: 10, life: 8.0, bobT: 0 };
+}
+
+function drawPowerup(p) {
+  const def = POWERUP_DEFS[p.type];
+  const bob = Math.sin(p.bobT * 3) * 3;
+  ctx.save();
+  ctx.translate(p.x, p.y + bob);
+
+  // Glowing box
+  ctx.shadowBlur  = 12;
+  ctx.shadowColor = def.color;
+  ctx.fillStyle   = def.color;
+  ctx.fillRect(-p.size, -p.size, p.size*2, p.size*2);
+  ctx.shadowBlur  = 0;
+
+  // Label
+  ctx.fillStyle   = '#000';
+  ctx.font        = 'bold 9px monospace';
+  ctx.textAlign   = 'center';
+  ctx.textBaseline= 'middle';
+  ctx.fillText(def.label, 0, 0);
+  ctx.textBaseline= 'alphabetic';
+  ctx.restore();
+}
+
 // Init
 function initGame() {
   score=0; levelIdx=0;
-  player=makePlayer(); bullets=[]; enemies=[]; particles=[];
+  player=makePlayer(); bullets=[]; enemies=[]; particles=[]; powerups=[];
   fireT=0;
   beginLevel();
 }
@@ -253,14 +291,18 @@ function update(dt) {
   if (keys['ArrowUp']   ||keys['w']) my-=1;
   if (keys['ArrowDown'] ||keys['s']) my+=1;
   const ml = Math.sqrt(mx*mx+my*my)||1;
-  if (mx||my) { player.x+=(mx/ml)*PLAYER_SPEED*dt; player.y+=(my/ml)*PLAYER_SPEED*dt; }
+  const spd = PLAYER_SPEED * (player.speedT > 0 ? 1.7 : 1);
+  if (mx||my) { player.x+=(mx/ml)*spd*dt; player.y+=(my/ml)*spd*dt; }
   player.x = clamp(player.x, player.size, W-player.size);
   player.y = clamp(player.y, player.size, H-player.size);
   player.angle = Math.atan2(mouse.y-player.y, mouse.x-player.x);
-  if (player.hitT > 0) player.hitT -= dt;
-  if (player.invT > 0) player.invT -= dt;
+  if (player.hitT  > 0) player.hitT  -= dt;
+  if (player.invT  > 0) player.invT  -= dt;
+  if (player.speedT> 0) player.speedT -= dt;
+  if (player.rapidT> 0) player.rapidT -= dt;
 
   // Shoot
+  const fr = player.rapidT > 0 ? FIRE_RATE * 0.3 : FIRE_RATE;
   fireT -= dt;
   if (mouse.down && fireT <= 0) {
     const tip = player.size/2 + 14;
@@ -268,7 +310,7 @@ function update(dt) {
     const by  = player.y + Math.sin(player.angle)*tip;
     bullets.push(makeBullet(bx, by, mouse.x, mouse.y));
     burst(bx, by, '#ffffa0', 3);
-    fireT = FIRE_RATE;
+    fireT = fr;
     sfxShoot();
   }
 
@@ -304,6 +346,7 @@ function update(dt) {
         if (e.hp <= 0) {
           burst(e.x, e.y, e.color, 14);
           score += e.score;
+          if (Math.random() < 0.3) powerups.push(makePowerup(e.x, e.y));
           enemies.splice(i,1);
           sfxHit();
           dead=true;
@@ -326,6 +369,20 @@ function update(dt) {
       }
     }
   }
+
+  // Power-ups
+  powerups = powerups.filter(p => {
+    p.bobT += dt;
+    p.life  -= dt;
+    if (dist2(p, player) < (p.size + player.size) ** 2) {
+      if (p.type === 'speed') player.speedT = POWERUP_DEFS.speed.duration;
+      if (p.type === 'rapid') player.rapidT = POWERUP_DEFS.rapid.duration;
+      burst(p.x, p.y, POWERUP_DEFS[p.type].color, 10);
+      sfxPowerup();
+      return false;
+    }
+    return p.life > 0;
+  });
 
   // Particles
   particles = particles.filter(p => {
@@ -356,6 +413,7 @@ function drawGame() {
     ctx.fillRect(p.x-p.size/2, p.y-p.size/2, p.size, p.size);
   });
   ctx.globalAlpha=1;
+  powerups.forEach(drawPowerup);
   bullets.forEach(drawBullet);
   enemies.forEach(drawEnemy);
   drawPlayer(player);
@@ -377,6 +435,18 @@ function drawHUD() {
   const rem = enemiesLeft - spawned + enemies.length;
   ctx.fillStyle='#444'; ctx.font='13px monospace'; ctx.textAlign='left';
   ctx.fillText('ENEMIES: '+rem, 14, H-14);
+
+  // Active power-up indicators
+  let px2 = 14;
+  if (player.speedT > 0) {
+    ctx.fillStyle='#00ff99'; ctx.font='bold 13px monospace';
+    ctx.fillText('SPD '+Math.ceil(player.speedT)+'s', px2, H-32);
+    px2 += 72;
+  }
+  if (player.rapidT > 0) {
+    ctx.fillStyle='#ff9900'; ctx.font='bold 13px monospace';
+    ctx.fillText('RPD '+Math.ceil(player.rapidT)+'s', px2, H-32);
+  }
 
   // Minimap
   const MW = 110, MH = 82;
@@ -495,6 +565,7 @@ function loop(ts) {
     drawHUD();
   } else if (gs==='levelclear') {
     clearTimer -= dt;
+    powerups=[];
     // keep particles / game rendering alive
     particles=particles.filter(p=>{
       p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=0.9;p.vy*=0.9;p.life-=dt;return p.life>0;
