@@ -377,6 +377,40 @@ function drawHUD() {
   const rem = enemiesLeft - spawned + enemies.length;
   ctx.fillStyle='#444'; ctx.font='13px monospace'; ctx.textAlign='left';
   ctx.fillText('ENEMIES: '+rem, 14, H-14);
+
+  // Minimap
+  const MW = 110, MH = 82;
+  const MX = W - MW - 12, MY = H - MH - 12;
+  ctx.save();
+  ctx.globalAlpha = 0.75;
+  ctx.fillStyle = '#080818';
+  ctx.strokeStyle = '#333';
+  ctx.lineWidth = 1;
+  ctx.fillRect(MX, MY, MW, MH);
+  ctx.strokeRect(MX, MY, MW, MH);
+
+  // Enemies on minimap
+  enemies.forEach(e => {
+    const ex = MX + (e.x / W) * MW;
+    const ey = MY + (e.y / H) * MH;
+    ctx.fillStyle = e.color;
+    ctx.fillRect(ex - 2, ey - 2, 4, 4);
+  });
+
+  // Player dot
+  const px = MX + (player.x / W) * MW;
+  const py = MY + (player.y / H) * MH;
+  ctx.fillStyle = '#00e5ff';
+  ctx.beginPath();
+  ctx.arc(px, py, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#555';
+  ctx.font = '10px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('MAP', MX + MW / 2, MY - 3);
+  ctx.restore();
 }
 
 function drawMenu() {
