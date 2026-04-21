@@ -16,7 +16,27 @@
       background: #1a1a2e;
       font-family: 'Segoe UI', sans-serif;
       color: #eee;
+      transition: background 0.3s, color 0.3s;
     }
+
+    body.light {
+      background: #f0f4f8;
+      color: #1a1a2e;
+    }
+
+    body.light .cell {
+      background: #dce8f5;
+    }
+
+    body.light .cell:hover:not(.taken) {
+      background: #b8d4f0;
+    }
+
+    body.light .cell.win {
+      background: #b8d4f0;
+    }
+
+    body.light h1 { color: #c0203a; }
 
     h1 {
       font-size: 2.5rem;
@@ -101,6 +121,12 @@
       border: 2px solid #a8dadc;
     }
 
+    #btn-theme {
+      background: #222;
+      color: #ffcc00;
+      border: 2px solid #ffcc00;
+    }
+
     #score {
       margin-top: 1.5rem;
       display: flex;
@@ -130,6 +156,7 @@
   <div id="controls">
     <button id="btn-restart">Restart</button>
     <button id="btn-mode">Play vs CPU</button>
+    <button id="btn-theme">Light Mode</button>
   </div>
   <div id="score">
     <span><div>X Wins</div><strong id="score-x">0</strong></span>
@@ -263,6 +290,11 @@
       scoreO.textContent = score.O;
       scoreD.textContent = score.D;
     }
+
+    document.getElementById('btn-theme').addEventListener('click', () => {
+      const light = document.body.classList.toggle('light');
+      document.getElementById('btn-theme').textContent = light ? 'Dark Mode' : 'Light Mode';
+    });
 
     restart();
   </script>
